@@ -32,6 +32,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 
 import org.eclipse.core.runtime.IConfigurationElement;
@@ -69,6 +70,8 @@ import org.eclipse.swt.widgets.Listener;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.ui.IWorkbench;
 import org.eclipse.ui.PlatformUI;
+import org.eclipse.ui.ide.IWorkspaceLauncher;
+import org.eclipse.ui.ide.IWorkspaceLauncherDescriptor;
 import org.eclipse.ui.internal.Workbench;
 import org.eclipse.ui.internal.WorkbenchPlugin;
 import org.eclipse.ui.internal.WorkspaceLock;
@@ -77,6 +80,7 @@ import org.eclipse.ui.internal.ide.ChooseWorkspaceDialog;
 import org.eclipse.ui.internal.ide.IDEInternalPreferences;
 import org.eclipse.ui.internal.ide.IDEWorkbenchMessages;
 import org.eclipse.ui.internal.ide.IDEWorkbenchPlugin;
+import org.eclipse.ui.internal.ide.WorkspaceLauncherRegistry;
 import org.osgi.framework.Bundle;
 import org.osgi.framework.Version;
 
@@ -102,6 +106,7 @@ public class IDEApplication implements IApplication, IExecutableExtension {
 	private static final String USER_NAME = "user.name"; //$NON-NLS-1$
 
 	private boolean isDark;
+	private boolean suppressEarlyDarkStyling;
 	private Listener darkThemeShowListener;
 
 	// Use the branding plug-in of the platform feature since this is most likely
@@ -665,6 +670,59 @@ public class IDEApplication implements IApplication, IExecutableExtension {
 	 *                   of the show dialog checkbox
 	 */
 	protected void showChooseWorkspaceDialog(Shell shell, ChooseWorkspaceData launchData, boolean force) {
+		promptWithWorkspaceLauncher(shell, launchData, force, new WorkspaceLauncherRegistry());
+	}
+
+	void promptWithWorkspaceLauncher(Shell shell, ChooseWorkspaceData launchData, boolean force,
+			WorkspaceLauncherRegistry registry) {
+		final int maxSwitches = 20;
+		boolean currentForce = force;
+		int switches = 0;
+
+		while (true) {
+			Optional<IWorkspaceLauncherDescriptor> descriptorOpt = registry.resolveActiveDescriptor();
+			if (descriptorOpt.isEmpty()) {
+				openClassicChooseWorkspaceDialog(shell, launchData, currentForce);
+				return;
+			}
+			IWorkspaceLauncherDescriptor descriptor = descriptorOpt.get();
+			IWorkspaceLauncher.Result result;
+			suppressEarlyDarkStyling = descriptor.handlesStyling();
+			try {
+				IWorkspaceLauncher launcher = registry.createLauncher(descriptor);
+				result = launcher.prompt(shell, launchData, currentForce);
+			} catch (Exception | LinkageError e) {
+				IDEWorkbenchPlugin.log("Failed to open workspace launcher '" + descriptor.getId() //$NON-NLS-1$
+						+ "'; falling back to classic dialog.", e); //$NON-NLS-1$
+				suppressEarlyDarkStyling = false;
+				openClassicChooseWorkspaceDialog(shell, launchData, currentForce);
+				return;
+			} finally {
+				suppressEarlyDarkStyling = false;
+			}
+
+			if (result == IWorkspaceLauncher.Result.SWITCH_LAUNCHER) {
+				switches++;
+				Optional<IWorkspaceLauncherDescriptor> nextOpt = registry.resolveActiveDescriptor();
+				if (switches > maxSwitches || nextOpt.isEmpty()
+						|| descriptor.getId().equals(nextOpt.get().getId())) {
+					IDEWorkbenchPlugin.log("Workspace launcher switch did not resolve to a different launcher; " //$NON-NLS-1$
+							+ "falling back to classic dialog."); //$NON-NLS-1$
+					openClassicChooseWorkspaceDialog(shell, launchData, true);
+					return;
+				}
+				launchData.workspaceSelected(null);
+				currentForce = true;
+				continue;
+			}
+			if (result == IWorkspaceLauncher.Result.CANCELED) {
+				launchData.workspaceSelected(null);
+			}
+			return;
+		}
+	}
+
+	void openClassicChooseWorkspaceDialog(Shell shell, ChooseWorkspaceData launchData, boolean force) {
 		new ChooseWorkspaceDialog(shell, launchData, false, true) {
 			@Override
 			protected Shell getParentShell() {
@@ -967,7 +1025,7 @@ public class IDEApplication implements IApplication, IExecutableExtension {
 		if (isDark) {
 			display.setDarkThemePreferred(true);
 			darkThemeShowListener = event -> {
-				if (event.widget instanceof Shell shell) {
+				if (!suppressEarlyDarkStyling && event.widget instanceof Shell shell) {
 					applyDarkStyles(shell);
 					// Re-apply after the current event to cover popup shells (e.g. content
 					// proposal) whose content is populated after the SWT.Show event fires.

@@ -279,6 +279,19 @@ public final class IDE {
 		 * @since 3.10
 		 */
 		public static final String WORKSPACE_NAME = "WORKSPACE_NAME"; //$NON-NLS-1$
+
+		/**
+		 * <p>
+		 * Stores the identifier of the active startup workspace launcher
+		 * contributed via the {@code org.eclipse.ui.ide.workspaceLaunchers}
+		 * extension point. Stored in configuration scope so it is available
+		 * before a workspace is selected.
+		 * </p>
+		 *
+		 * @since 3.25
+		 * @see WorkspaceLaunchers
+		 */
+		public static final String WORKSPACE_LAUNCHER = "WORKSPACE_LAUNCHER"; //$NON-NLS-1$
 	}
 
 	/**

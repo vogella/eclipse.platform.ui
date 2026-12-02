@@ -20,6 +20,7 @@ import java.util.Arrays;
 import org.eclipse.core.runtime.Platform;
 import org.eclipse.jface.dialogs.Dialog;
 import org.eclipse.jface.preference.PreferencePage;
+import org.eclipse.osgi.util.NLS;
 import org.eclipse.osgi.util.TextProcessor;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.SelectionAdapter;
@@ -27,6 +28,7 @@ import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Button;
+import org.eclipse.swt.widgets.Combo;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Group;
@@ -36,6 +38,8 @@ import org.eclipse.swt.widgets.Spinner;
 import org.eclipse.ui.IWorkbench;
 import org.eclipse.ui.IWorkbenchPreferencePage;
 import org.eclipse.ui.PlatformUI;
+import org.eclipse.ui.ide.IWorkspaceLauncherDescriptor;
+import org.eclipse.ui.ide.WorkspaceLaunchers;
 import org.eclipse.ui.internal.IWorkbenchHelpContextIds;
 import org.eclipse.ui.internal.ide.ChooseWorkspaceData;
 import org.eclipse.ui.internal.ide.IDEWorkbenchMessages;
@@ -56,6 +60,8 @@ public class RecentWorkspacesPreferencePage extends PreferencePage
 	private ChooseWorkspaceData workspacesData;
 
 	private Button promptOption;
+	private Combo workspaceLauncherCombo;
+	private java.util.List<IWorkspaceLauncherDescriptor> workspaceLaunchers;
 	private Spinner maxWorkspacesField;
 	private List workspacesList;
 	private Button removeButton;
@@ -79,6 +85,7 @@ public class RecentWorkspacesPreferencePage extends PreferencePage
 		container.setLayout(gridLayout);
 
 		createPromptOption(container);
+		createWorkspaceLauncherField(container);
 		createMaxWorkspacesField(container);
 		createWorkspacesList(container);
 
@@ -100,6 +107,41 @@ public class RecentWorkspacesPreferencePage extends PreferencePage
 					workspacesData.toggleShowDialog();
 				}
 			});
+	}
+
+
+	protected void createWorkspaceLauncherField(Composite parent) {
+		final Label launcherLabel = new Label(parent, SWT.NONE);
+		launcherLabel.setText(IDEWorkbenchMessages.RecentWorkspacesPreferencePage_WorkspaceLauncher_label);
+
+		workspaceLauncherCombo = new Combo(parent, SWT.DROP_DOWN | SWT.READ_ONLY);
+		workspaceLauncherCombo.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+
+		workspaceLaunchers = WorkspaceLaunchers.getLaunchers();
+		for (IWorkspaceLauncherDescriptor descriptor : workspaceLaunchers) {
+			workspaceLauncherCombo.add(descriptor.getLabel());
+		}
+		selectWorkspaceLauncher(WorkspaceLaunchers.getConfiguredLauncherId());
+
+		if (WorkspaceLaunchers.isOverriddenBySystemProperty()) {
+			Label note = new Label(parent, SWT.WRAP);
+			note.setText(NLS.bind(IDEWorkbenchMessages.RecentWorkspacesPreferencePage_WorkspaceLauncher_overriddenNote,
+					System.getProperty(WorkspaceLaunchers.SYSTEM_PROPERTY)));
+			note.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1));
+		}
+	}
+
+	private void selectWorkspaceLauncher(String launcherId) {
+		if (workspaceLaunchers == null || workspaceLaunchers.isEmpty()) {
+			return;
+		}
+		for (int i = 0; i < workspaceLaunchers.size(); i++) {
+			if (workspaceLaunchers.get(i).getId().equals(launcherId)) {
+				workspaceLauncherCombo.select(i);
+				return;
+			}
+		}
+		workspaceLauncherCombo.select(0);
 	}
 
 
@@ -177,6 +219,8 @@ public class RecentWorkspacesPreferencePage extends PreferencePage
 	@Override
 	protected void performDefaults() {
 		promptOption.setSelection(true);
+		workspacesData.setShowDialog(true);
+		selectWorkspaceLauncher(WorkspaceLaunchers.getDefaultLauncherId());
 		super.performDefaults();
 	}
 
@@ -201,6 +245,13 @@ public class RecentWorkspacesPreferencePage extends PreferencePage
 
 		workspacesData.setRecentWorkspaces(workspaces);
 		workspacesData.writePersistedData();
+
+		if (workspaceLauncherCombo != null && workspaceLaunchers != null && !workspaceLaunchers.isEmpty()) {
+			int index = workspaceLauncherCombo.getSelectionIndex();
+			if (index >= 0 && index < workspaceLaunchers.size()) {
+				WorkspaceLaunchers.setActiveLauncherId(workspaceLaunchers.get(index).getId());
+			}
+		}
 		return true;
 	}
 

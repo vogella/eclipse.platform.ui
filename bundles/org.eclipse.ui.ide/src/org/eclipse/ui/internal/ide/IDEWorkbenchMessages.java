@@ -664,6 +664,8 @@ public class IDEWorkbenchMessages extends NLS {
 	public static String RecentWorkspacesPreferencePage_PromptAtStartup_label;
 	public static String RecentWorkspacesPreferencePage_RecentWorkspacesList_label;
 	public static String RecentWorkspacesPreferencePage_RemoveButton_label;
+	public static String RecentWorkspacesPreferencePage_WorkspaceLauncher_label;
+	public static String RecentWorkspacesPreferencePage_WorkspaceLauncher_overriddenNote;
 
 
 	// --- Info ---
@@ -1029,6 +1031,7 @@ public class IDEWorkbenchMessages extends NLS {
 	public static String ChooseWorkspaceDialog_InvalidPathWarning;
 	public static String ChooseWorkspaceDialog_NotWriteablePathWarning;
 	public static String ChooseWorkspaceDialog_useDefaultMessage;
+	public static String ChooseWorkspaceDialog_launcherLabel;
 
 	public static String ChooseWorkspaceWithSettingsDialog_SettingsGroupName;
 	public static String ChooseWorkspaceWithSettingsDialog_ProblemsTransferTitle;

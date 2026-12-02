@@ -72,6 +72,9 @@ import org.eclipse.swt.widgets.MenuItem;
 import org.eclipse.swt.widgets.Monitor;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.ui.PlatformUI;
+import org.eclipse.ui.ide.IWorkspaceLaunchData;
+import org.eclipse.ui.ide.IWorkspaceLauncherDescriptor;
+import org.eclipse.ui.ide.WorkspaceLaunchers;
 import org.osgi.framework.FrameworkUtil;
 
 /**
@@ -86,13 +89,15 @@ public class ChooseWorkspaceDialog extends TitleAreaDialog {
 
 	private static final String DIALOG_SETTINGS_SECTION = "ChooseWorkspaceDialogSettings"; //$NON-NLS-1$
 
-	private final ChooseWorkspaceData launchData;
+	private final IWorkspaceLaunchData launchData;
 
 	private Combo pathCombo;
 
 	private boolean suppressAskAgain = false;
 
 	private boolean centerOnMonitor = false;
+
+	private boolean launcherSwitchRequested = false;
 
 	private Map<String, Link> recentWorkspacesLinks;
 
@@ -114,10 +119,33 @@ public class ChooseWorkspaceDialog extends TitleAreaDialog {
 	 */
 	public ChooseWorkspaceDialog(Shell parentShell,
 			ChooseWorkspaceData launchData, boolean suppressAskAgain, boolean centerOnMonitor) {
+		this(parentShell, (IWorkspaceLaunchData) launchData, suppressAskAgain, centerOnMonitor);
+	}
+
+	/**
+	 * Create a modal dialog on the argument shell, using and updating the
+	 * argument data object.
+	 * @param parentShell the parent shell for this dialog
+	 * @param launchData the launch data from past launches
+	 * @param suppressAskAgain
+	 *            true means the dialog will not have a "don't ask again" button
+	 * @param centerOnMonitor indicates whether the dialog should be centered on
+	 * the monitor or according to it's parent if there is one
+	 */
+	public ChooseWorkspaceDialog(Shell parentShell,
+			IWorkspaceLaunchData launchData, boolean suppressAskAgain, boolean centerOnMonitor) {
 		super(parentShell);
 		this.launchData = launchData;
 		this.suppressAskAgain = suppressAskAgain;
 		this.centerOnMonitor = centerOnMonitor;
+	}
+
+	/**
+	 * Returns {@code true} if the user switched to a different workspace launcher
+	 * from inside this dialog.
+	 */
+	public boolean isLauncherSwitchRequested() {
+		return launcherSwitchRequested;
 	}
 
 	/**
@@ -194,6 +222,7 @@ public class ChooseWorkspaceDialog extends TitleAreaDialog {
 		createWorkspaceBrowseRow(composite);
 		if (!suppressAskAgain) {
 			createShowDialogButton(composite);
+			createLauncherSwitcher(composite);
 		}
 		if (createRecentWorkspacesComposite) {
 			createRecentWorkspacesComposite(composite);
@@ -685,6 +714,59 @@ public class ChooseWorkspaceDialog extends TitleAreaDialog {
 			@Override
 			public void widgetSelected(SelectionEvent e) {
 				launchData.toggleShowDialog();
+			}
+		});
+	}
+
+	private void createLauncherSwitcher(Composite parent) {
+		if (WorkspaceLaunchers.isOverriddenBySystemProperty()) {
+			return;
+		}
+		List<IWorkspaceLauncherDescriptor> launchers = WorkspaceLaunchers.getLaunchers();
+		if (launchers.size() <= 1) {
+			return;
+		}
+
+		Composite panel = new Composite(parent, SWT.NONE);
+		panel.setFont(parent.getFont());
+
+		GridLayout layout = new GridLayout(2, false);
+		layout.marginWidth = convertHorizontalDLUsToPixels(IDialogConstants.HORIZONTAL_MARGIN);
+		layout.marginHeight = 0;
+		panel.setLayout(layout);
+		panel.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
+
+		Label label = new Label(panel, SWT.NONE);
+		label.setText(IDEWorkbenchMessages.ChooseWorkspaceDialog_launcherLabel);
+
+		Combo launcherCombo = new Combo(panel, SWT.DROP_DOWN | SWT.READ_ONLY);
+		launcherCombo.setLayoutData(new GridData(SWT.BEGINNING, SWT.CENTER, false, false));
+
+		int classicIndex = 0;
+		for (int i = 0; i < launchers.size(); i++) {
+			IWorkspaceLauncherDescriptor descriptor = launchers.get(i);
+			launcherCombo.add(descriptor.getLabel());
+			if (WorkspaceLaunchers.DEFAULT_LAUNCHER_ID.equals(descriptor.getId())) {
+				classicIndex = i;
+			}
+		}
+		launcherCombo.select(classicIndex);
+
+		launcherCombo.addSelectionListener(new SelectionAdapter() {
+			@Override
+			public void widgetSelected(SelectionEvent e) {
+				int index = launcherCombo.getSelectionIndex();
+				if (index < 0 || index >= launchers.size()) {
+					return;
+				}
+				IWorkspaceLauncherDescriptor selected = launchers.get(index);
+				if (!WorkspaceLaunchers.DEFAULT_LAUNCHER_ID.equals(selected.getId())) {
+					WorkspaceLaunchers.setActiveLauncherId(selected.getId());
+					launcherSwitchRequested = true;
+					launchData.workspaceSelected(null);
+					setReturnCode(CANCEL);
+					close();
+				}
 			}
 		});
 	}

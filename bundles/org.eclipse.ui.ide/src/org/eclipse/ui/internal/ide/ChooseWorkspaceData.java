@@ -25,6 +25,7 @@ import org.eclipse.core.runtime.preferences.ConfigurationScope;
 import org.eclipse.jface.preference.IPreferenceStore;
 import org.eclipse.jface.preference.ScopedPreferenceStore;
 import org.eclipse.ui.ide.IDE;
+import org.eclipse.ui.ide.IWorkspaceLaunchData;
 import org.osgi.service.prefs.BackingStoreException;
 import org.osgi.service.prefs.Preferences;
 
@@ -32,7 +33,7 @@ import org.osgi.service.prefs.Preferences;
  * This class stores the information behind the "Launch Workspace" dialog. The
  * class is able to read and write itself to a well known configuration file.
  */
-public class ChooseWorkspaceData {
+public class ChooseWorkspaceData implements IWorkspaceLaunchData {
 	/**
 	 * The default max length of the recent workspace mru list.
 	 */
@@ -156,8 +157,17 @@ public class ChooseWorkspaceData {
 	/**
 	 * Toggle value of the showDialog persistent setting.
 	 */
+	@Override
 	public void toggleShowDialog() {
 		showDialog = !showDialog;
+	}
+
+	/**
+	 * Set value of the showDialog persistent setting.
+	 */
+	@Override
+	public void setShowDialog(boolean showDialog) {
+		this.showDialog = showDialog;
 	}
 
 	/**
