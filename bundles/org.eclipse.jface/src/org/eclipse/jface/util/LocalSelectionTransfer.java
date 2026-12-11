@@ -15,6 +15,7 @@ package org.eclipse.jface.util;
 
 
 import org.eclipse.core.runtime.Status;
+import org.eclipse.jface.internal.PerDisplay;
 import org.eclipse.jface.resource.JFaceResources;
 import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.swt.dnd.ByteArrayTransfer;
@@ -41,7 +42,8 @@ public class LocalSelectionTransfer extends ByteArrayTransfer {
 
 	private static final int TYPEID = registerType(TYPE_NAME);
 
-	private static final LocalSelectionTransfer INSTANCE = new LocalSelectionTransfer();
+	private static final PerDisplay<LocalSelectionTransfer> INSTANCE = PerDisplay
+			.lazy(display -> new LocalSelectionTransfer());
 
 	private ISelection selection;
 
@@ -55,12 +57,13 @@ public class LocalSelectionTransfer extends ByteArrayTransfer {
 	}
 
 	/**
-	 * Returns the singleton.
+	 * Returns the singleton. Each Display has its own, so the selection of a
+	 * drag never reaches another Display.
 	 *
 	 * @return the singleton
 	 */
 	public static LocalSelectionTransfer getTransfer() {
-		return INSTANCE;
+		return INSTANCE.get();
 	}
 
 	/**
