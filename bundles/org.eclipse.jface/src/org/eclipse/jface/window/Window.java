@@ -16,6 +16,7 @@ package org.eclipse.jface.window;
 import java.util.ArrayList;
 
 import org.eclipse.core.runtime.Assert;
+import org.eclipse.jface.internal.PerDisplay;
 import org.eclipse.jface.resource.JFaceResources;
 import org.eclipse.jface.util.Geometry;
 import org.eclipse.jface.util.IPropertyChangeListener;
@@ -105,9 +106,10 @@ public abstract class Window implements IShellProvider {
 
 	/**
 	 * An array of images to be used for the window. It is expected that the
-	 * array will contain the same icon rendered at different resolutions.
+	 * array will contain the same icon rendered at different resolutions. Each
+	 * Display has its own.
 	 */
-	private static Image[] defaultImages;
+	private static final PerDisplay<Image[]> defaultImages = PerDisplay.setting(null);
 
 	/**
 	 * This interface defines a Exception Handler which can be set as a global
@@ -135,21 +137,22 @@ public abstract class Window implements IShellProvider {
 	}
 
 	/**
-	 * The exception handler for this application.
+	 * The exception handler for this application, per Display.
 	 */
-	private static IExceptionHandler exceptionHandler = new DefaultExceptionHandler();
+	private static final PerDisplay<IExceptionHandler> exceptionHandler = PerDisplay
+			.setting(new DefaultExceptionHandler());
 
 	/**
 	 * The default orientation of the window. By default
 	 * it is SWT#NONE but it can also be SWT#LEFT_TO_RIGHT
-	 * or SWT#RIGHT_TO_LEFT
+	 * or SWT#RIGHT_TO_LEFT. Each Display has its own.
 	 */
-	private static int orientation = SWT.NONE;
+	private static final PerDisplay<Integer> orientation = PerDisplay.setting(Integer.valueOf(SWT.NONE));
 
 	/**
-	 * Object used to locate the default parent for modal shells
+	 * Object used to locate the default parent for modal shells, per Display
 	 */
-	private static IShellProvider defaultModalParent = () -> {
+	private static final PerDisplay<IShellProvider> defaultModalParent = PerDisplay.setting(() -> {
 		Display d = Display.getCurrent();
 
 		if (d == null) {
@@ -171,7 +174,7 @@ public abstract class Window implements IShellProvider {
 		}
 
 		return parent;
-	};
+	});
 
 	/**
 	 * Object that returns the parent shell.
@@ -352,9 +355,10 @@ public abstract class Window implements IShellProvider {
 		// disposed.
 		// The equivalent in the multi-image version seems to be to remove the
 		// disposed images from the array passed to the shell.
-		if (defaultImages != null && defaultImages.length > 0) {
-			ArrayList<Image> nonDisposedImages = new ArrayList<>(defaultImages.length);
-			for (Image defaultImage : defaultImages) {
+		Image[] images = Window.defaultImages.get(newShell.getDisplay());
+		if (images != null && images.length > 0) {
+			ArrayList<Image> nonDisposedImages = new ArrayList<>(images.length);
+			for (Image defaultImage : images) {
 				if (defaultImage != null && !defaultImage.isDisposed()) {
 					nonDisposedImages.add(defaultImage);
 				}
@@ -521,8 +525,9 @@ public abstract class Window implements IShellProvider {
 	 * @see #setDefaultImage
 	 */
 	public static Image getDefaultImage() {
-		return (defaultImages == null || defaultImages.length < 1) ? null
-				: defaultImages[0];
+		Image[] images = Window.defaultImages.get();
+		return (images == null || images.length < 1) ? null
+				: images[0];
 	}
 
 	/**
@@ -537,7 +542,8 @@ public abstract class Window implements IShellProvider {
 	 * @since 3.0
 	 */
 	public static Image[] getDefaultImages() {
-		return (defaultImages == null ? new Image[0] : defaultImages);
+		Image[] images = Window.defaultImages.get();
+		return (images == null ? new Image[0] : images);
 	}
 
 	/**
@@ -629,7 +635,7 @@ public abstract class Window implements IShellProvider {
 		if ((getShellStyle() & modal) != 0) {
 			// If this is a modal shell with no parent, pick a shell using defaultModalParent.
 			if (parent == null) {
-				parent = defaultModalParent.getShell();
+				parent = defaultModalParent.get().getShell();
 			}
 		}
 
@@ -820,7 +826,7 @@ public abstract class Window implements IShellProvider {
 					display.sleep();
 				}
 			} catch (Throwable e) {
-				exceptionHandler.handleException(e);
+				exceptionHandler.get(display).handleException(e);
 			}
 		}
 		if (!display.isDisposed()) {
@@ -850,7 +856,7 @@ public abstract class Window implements IShellProvider {
 	 *            the default image, or <code>null</code> if none
 	 */
 	public static void setDefaultImage(Image image) {
-		defaultImages = image == null ? null : new Image[] { image };
+		defaultImages.set(image == null ? null : new Image[] { image });
 	}
 
 	/**
@@ -867,7 +873,7 @@ public abstract class Window implements IShellProvider {
 	public static void setDefaultImages(Image[] images) {
 		Image[] newArray = new Image[images.length];
 		System.arraycopy(images, 0, newArray, 0, newArray.length);
-		defaultImages = newArray;
+		defaultImages.set(newArray);
 	}
 
 	/**
@@ -980,17 +986,18 @@ public abstract class Window implements IShellProvider {
 	}
 
 	/**
-	 * Sets the exception handler for this application.
+	 * Sets the exception handler for this application, for the Display of the
+	 * calling UI thread.
 	 * <p>
-	 * Note that the handler may only be set once. Subsequent calls to this method
+	 * Note that the handler may only be set once per Display. Subsequent calls to this method
 	 * will be ignored.
 	 * </p>
 	 *
 	 * @param handler the exception handler for the application.
 	 */
 	public static void setExceptionHandler(IExceptionHandler handler) {
-		if (exceptionHandler instanceof DefaultExceptionHandler) {
-			exceptionHandler = handler;
+		if (exceptionHandler.get() instanceof DefaultExceptionHandler) {
+			exceptionHandler.set(handler);
 		}
 	}
 
@@ -1003,7 +1010,7 @@ public abstract class Window implements IShellProvider {
 	 * @since 3.1
 	 */
 	public static void setDefaultModalParent(IShellProvider provider) {
-		defaultModalParent = provider;
+		defaultModalParent.set(provider);
 	}
 
 	/**
@@ -1018,7 +1025,7 @@ public abstract class Window implements IShellProvider {
 	 * @since 3.1
 	 */
 	public static int getDefaultOrientation() {
-		return orientation;
+		return orientation.get().intValue();
 
 	}
 
@@ -1032,7 +1039,7 @@ public abstract class Window implements IShellProvider {
 	 * @since 3.1
 	 */
 	public static void setDefaultOrientation(int defaultOrientation) {
-		orientation = defaultOrientation;
+		orientation.set(Integer.valueOf(defaultOrientation));
 
 	}
 

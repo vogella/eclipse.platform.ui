@@ -43,6 +43,7 @@ import org.eclipse.jface.bindings.TriggerSequence;
 import org.eclipse.jface.bindings.keys.KeySequence;
 import org.eclipse.jface.bindings.keys.KeyStroke;
 import org.eclipse.jface.bindings.keys.SWTKeySupport;
+import org.eclipse.jface.internal.PerDisplay;
 import org.eclipse.jface.util.IPropertyChangeListener;
 import org.eclipse.jface.util.Policy;
 import org.eclipse.jface.util.PropertyChangeEvent;
@@ -725,19 +726,17 @@ public final class ExternalActionManager {
 	 * The singleton instance of this class. This value may be <code>null</code>--
 	 * if it has not yet been initialized.
 	 */
-	private static ExternalActionManager instance;
+	private static final PerDisplay<ExternalActionManager> instance = PerDisplay
+			.lazy(display -> new ExternalActionManager());
 
 	/**
-	 * Retrieves the current singleton instance of this class.
+	 * Retrieves the current singleton instance of this class. Each Display
+	 * has its own; this is the one of the calling UI thread.
 	 *
 	 * @return The singleton instance; this value is never <code>null</code>.
 	 */
 	public static ExternalActionManager getInstance() {
-		if (instance == null) {
-			instance = new ExternalActionManager();
-		}
-
-		return instance;
+		return instance.get();
 	}
 
 	/**
