@@ -17,6 +17,7 @@ package org.eclipse.jface.fieldassist;
 import java.util.HashMap;
 import java.util.Iterator;
 
+import org.eclipse.jface.internal.PerDisplay;
 import org.eclipse.jface.resource.ImageDescriptor;
 import org.eclipse.jface.resource.ImageRegistry;
 import org.eclipse.jface.resource.JFaceResources;
@@ -101,9 +102,11 @@ public class FieldDecorationRegistry {
 	private static final String IMG_DEC_FIELD_INFO = "org.eclipse.jface.fieldassist.IMG_DEC_FIELD_INFO"; //$NON-NLS-1$
 
 	/*
-	 * Declare images and decorations immediately.
+	 * Declares the images and the standard decorations in a new default
+	 * registry; each Display has its own.
 	 */
-	static {
+	private static FieldDecorationRegistry createDefault() {
+		FieldDecorationRegistry registry = new FieldDecorationRegistry();
 		ImageRegistry imageRegistry = JFaceResources.getImageRegistry();
 
 		// Define the images used in the standard decorations.
@@ -131,38 +134,39 @@ public class FieldDecorationRegistry {
 
 		// Define the standard decorations. Some do not have standard
 		// descriptions. Use null in these cases.
-		getDefault()
+		registry
 				.registerFieldDecoration(
 						DEC_CONTENT_PROPOSAL,
 						JFaceResources
 								.getString("FieldDecorationRegistry.contentAssistMessage"), //$NON-NLS-1$
 						IMG_DEC_FIELD_CONTENT_PROPOSAL, imageRegistry);
 
-		getDefault().registerFieldDecoration(
+		registry.registerFieldDecoration(
 				DEC_ERROR,
 				JFaceResources
 						.getString("FieldDecorationRegistry.errorMessage"), //$NON-NLS-1$
 				IMG_DEC_FIELD_ERROR, imageRegistry);
 
-		getDefault().registerFieldDecoration(
+		registry.registerFieldDecoration(
 				DEC_ERROR_QUICKFIX,
 				JFaceResources
 						.getString("FieldDecorationRegistry.errorQuickFixMessage"), //$NON-NLS-1$
 				IMG_DEC_FIELD_ERROR_QUICKFIX, imageRegistry);
 
-		getDefault().registerFieldDecoration(DEC_WARNING, null,
+		registry.registerFieldDecoration(DEC_WARNING, null,
 				IMG_DEC_FIELD_WARNING, imageRegistry);
 
-		getDefault().registerFieldDecoration(DEC_INFORMATION, null,
+		registry.registerFieldDecoration(DEC_INFORMATION, null,
 				IMG_DEC_FIELD_INFO, imageRegistry);
 
-		getDefault()
+		registry
 				.registerFieldDecoration(
 						DEC_REQUIRED,
 						JFaceResources
 								.getString("FieldDecorationRegistry.requiredFieldMessage"), //$NON-NLS-1$
 						IMG_DEC_FIELD_REQUIRED, imageRegistry);
 
+		return registry;
 	}
 
 	/*
@@ -215,7 +219,8 @@ public class FieldDecorationRegistry {
 	 * Default instance of the registry. Applications may install their own
 	 * registry.
 	 */
-	private static FieldDecorationRegistry defaultInstance;
+	private static final PerDisplay<FieldDecorationRegistry> defaultInstance = PerDisplay
+			.lazy(display -> createDefault());
 
 	/**
 	 * Maximum width and height used by decorations in this registry. Clients
@@ -231,13 +236,10 @@ public class FieldDecorationRegistry {
 	 * Get the default FieldDecorationRegistry.
 	 *
 	 * @return the singleton FieldDecorationRegistry that is used to manage
-	 *         shared field decorations.
+	 *         shared field decorations; each Display has its own.
 	 */
 	public static FieldDecorationRegistry getDefault() {
-		if (defaultInstance == null) {
-			defaultInstance = new FieldDecorationRegistry();
-		}
-		return defaultInstance;
+		return defaultInstance.get();
 	}
 
 	/**
@@ -245,10 +247,11 @@ public class FieldDecorationRegistry {
 	 *
 	 * @param defaultRegistry
 	 *            the singleton FieldDecorationRegistry that is used to manage
-	 *            shared field decorations.
+	 *            shared field decorations, for the Display of the calling UI
+	 *            thread.
 	 */
 	public static void setDefault(FieldDecorationRegistry defaultRegistry) {
-		defaultInstance = defaultRegistry;
+		defaultInstance.set(defaultRegistry);
 	}
 
 	/**

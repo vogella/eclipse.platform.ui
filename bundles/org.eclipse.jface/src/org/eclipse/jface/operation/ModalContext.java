@@ -15,12 +15,14 @@
 package org.eclipse.jface.operation;
 
 import java.lang.reflect.InvocationTargetException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.core.runtime.Assert;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.core.runtime.ProgressMonitorWrapper;
 import org.eclipse.core.runtime.Status;
+import org.eclipse.jface.internal.PerDisplay;
 import org.eclipse.jface.util.Policy;
 import org.eclipse.pde.api.tools.annotations.NoExtend;
 import org.eclipse.pde.api.tools.annotations.NoInstantiate;
@@ -47,10 +49,10 @@ public class ModalContext {
 	private static boolean debug = false;
 
 	/**
-	 * The number of nested modal runs, or 0 if not inside a modal run. This is
-	 * global state.
+	 * The number of nested modal runs, or 0 if not inside a modal run, per
+	 * Display.
 	 */
-	private static int modalLevel = 0;
+	private static final PerDisplay<AtomicInteger> modalLevel = PerDisplay.lazy(display -> new AtomicInteger());
 
 	/**
 	 * Indicates whether operations should be run in a separate thread. Defaults
@@ -276,7 +278,8 @@ public class ModalContext {
 	 *         <code>ModalContext.run</code>
 	 */
 	public static int getModalLevel() {
-		return modalLevel;
+		AtomicInteger level = modalLevel.peek();
+		return level == null ? 0 : level.get();
 	}
 
 	/**
@@ -336,7 +339,8 @@ public class ModalContext {
 			throws InvocationTargetException, InterruptedException {
 		Assert.isTrue(operation != null && monitor != null);
 
-		modalLevel++;
+		AtomicInteger level = display != null ? modalLevel.get(display) : modalLevel.get();
+		level.incrementAndGet();
 		try {
 			monitor.setCanceled(false);
 			// Is the runnable supposed to be execute in the same thread.
@@ -390,7 +394,7 @@ public class ModalContext {
 				}
 			}
 		} finally {
-			modalLevel--;
+			level.decrementAndGet();
 		}
 	}
 

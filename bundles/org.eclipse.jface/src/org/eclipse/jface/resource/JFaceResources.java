@@ -28,6 +28,7 @@ import org.eclipse.core.runtime.IPath;
 import org.eclipse.jface.dialogs.Dialog;
 import org.eclipse.jface.dialogs.PopupDialog;
 import org.eclipse.jface.dialogs.TitleAreaDialog;
+import org.eclipse.jface.internal.PerDisplay;
 import org.eclipse.jface.preference.PreferenceDialog;
 import org.eclipse.jface.wizard.Wizard;
 import org.eclipse.pde.api.tools.annotations.NoExtend;
@@ -83,10 +84,9 @@ public class JFaceResources {
 			.getBundle("org.eclipse.jface.messages"); //$NON-NLS-1$
 
 	/**
-	 * The JFace color registry; <code>null</code> until lazily initialized or
-	 * explicitly set.
+	 * The JFace color registry of each Display, created on first use.
 	 */
-	private static ColorRegistry colorRegistry;
+	private static final PerDisplay<ColorRegistry> colorRegistry = PerDisplay.lazy(ColorRegistry::new);
 
 	/**
 	 * The symbolic font name for the standard font (value
@@ -101,10 +101,11 @@ public class JFaceResources {
 	public static final String DIALOG_FONT = "org.eclipse.jface.dialogfont"; //$NON-NLS-1$
 
 	/**
-	 * The JFace font registry; <code>null</code> until lazily initialized or
+	 * The JFace font registry of each Display; created on first use or
 	 * explicitly set.
 	 */
-	private static FontRegistry fontRegistry = null;
+	private static final PerDisplay<FontRegistry> fontRegistry = PerDisplay
+			.lazy(display -> new FontRegistry("org.eclipse.jface.resource.jfacefonts")); //$NON-NLS-1$
 
 	/**
 	 * The symbolic font name for the header font (value
@@ -113,9 +114,13 @@ public class JFaceResources {
 	public static final String HEADER_FONT = "org.eclipse.jface.headerfont"; //$NON-NLS-1$
 
 	/**
-	 * The JFace image registry; <code>null</code> until lazily initialized.
+	 * The JFace image registry of each Display, created on first use.
 	 */
-	private static ImageRegistry imageRegistry = null;
+	private static final PerDisplay<ImageRegistry> imageRegistry = PerDisplay.lazy(display -> {
+		ImageRegistry registry = new ImageRegistry(getResources(display));
+		initializeDefaultImages(registry);
+		return registry;
+	});
 
 	/**
 	 * The symbolic font name for the text font (value
@@ -184,16 +189,14 @@ public class JFaceResources {
 	}
 
 	/**
-	 * Returns the color registry for JFace itself.
+	 * Returns the color registry for JFace itself. Each Display has its own;
+	 * this is the one of the calling UI thread.
 	 *
 	 * @return the <code>ColorRegistry</code>.
 	 * @since 3.0
 	 */
 	public static ColorRegistry getColorRegistry() {
-		if (colorRegistry == null) {
-			colorRegistry = new ColorRegistry();
-		}
-		return colorRegistry;
+		return colorRegistry.get();
 	}
 
 	/**
@@ -212,22 +215,26 @@ public class JFaceResources {
 	 */
 	public static ResourceManager getResources(final Display toQuery) {
 		Objects.requireNonNull(toQuery, "toQuery"); //$NON-NLS-1$
-		ResourceManager reg = registries.get(toQuery);
+		synchronized (registries) {
+			ResourceManager reg = registries.get(toQuery);
 
-		if (reg == null) {
-			if (CACHE_SIZE == 0) {
-				reg = new DeviceResourceManager(toQuery);
-			} else {
-				reg = new LazyResourceManager(CACHE_SIZE, new DeviceResourceManager(toQuery));
+			if (reg == null) {
+				if (CACHE_SIZE == 0) {
+					reg = new DeviceResourceManager(toQuery);
+				} else {
+					reg = new LazyResourceManager(CACHE_SIZE, new DeviceResourceManager(toQuery));
+				}
+				final ResourceManager mgr = reg;
+				toQuery.disposeExec(() -> {
+					mgr.dispose();
+					synchronized (registries) {
+						registries.remove(toQuery);
+					}
+				});
+				registries.put(toQuery, reg);
 			}
-			registries.put(toQuery, reg);
-			final ResourceManager mgr = reg;
-			toQuery.disposeExec(() -> {
-				mgr.dispose();
-				registries.remove(toQuery);
-			});
+			return reg;
 		}
-		return reg;
 	}
 
 	/**
@@ -338,7 +345,8 @@ public class JFaceResources {
 	}
 
 	/**
-	 * Returns the font registry for JFace itself. If the value has not been
+	 * Returns the font registry for JFace itself. Each Display has its own;
+	 * this is the one of the calling UI thread. If the value has not been
 	 * established by an earlier call to <code>setFontRegistry</code>, is it
 	 * initialized to
 	 * <code>new FontRegistry("org.eclipse.jface.resource.jfacefonts")</code>.
@@ -350,10 +358,7 @@ public class JFaceResources {
 	 * @return the JFace font registry
 	 */
 	public static FontRegistry getFontRegistry() {
-		if (fontRegistry == null) {
-			fontRegistry = new FontRegistry("org.eclipse.jface.resource.jfacefonts"); //$NON-NLS-1$
-		}
-		return fontRegistry;
+		return fontRegistry.get();
 	}
 
 	/**
@@ -401,7 +406,8 @@ public class JFaceResources {
 	}
 
 	/**
-	 * Returns the image registry for JFace itself.
+	 * Returns the image registry for JFace itself. Each Display has its own;
+	 * this is the one of the calling UI thread.
 	 * <p>
 	 * Note that the static convenience method <code>getImage</code> is also
 	 * provided on this class.
@@ -410,17 +416,13 @@ public class JFaceResources {
 	 * @return the JFace image registry
 	 */
 	public static ImageRegistry getImageRegistry() {
-		if (imageRegistry == null) {
-			imageRegistry = new ImageRegistry(getResources(Display.getCurrent()));
-			initializeDefaultImages();
-		}
-		return imageRegistry;
+		return imageRegistry.get();
 	}
 
 	/**
 	 * Initialize default images in JFace's image registry.
 	 */
-	private static void initializeDefaultImages() {
+	private static void initializeDefaultImages(ImageRegistry imageRegistry) {
 
 		Object bundle = null;
 		try {
@@ -428,31 +430,28 @@ public class JFaceResources {
 		} catch (Throwable exception) {
 			// Test to see if OSGI is present
 		}
-		declareImage(bundle, Wizard.DEFAULT_IMAGE, ICONS_PATH + "page.svg", //$NON-NLS-1$
+		declareImage(imageRegistry, bundle, Wizard.DEFAULT_IMAGE, ICONS_PATH + "page.svg", //$NON-NLS-1$
 				Wizard.class, "images/page.svg"); //$NON-NLS-1$
 
 		// register default images for dialogs
-		declareImage(bundle, Dialog.DLG_IMG_MESSAGE_INFO, ICONS_PATH
+		declareImage(imageRegistry, bundle, Dialog.DLG_IMG_MESSAGE_INFO, ICONS_PATH
 				+ "message_info.svg", Dialog.class, "images/message_info.svg"); //$NON-NLS-1$ //$NON-NLS-2$
-		declareImage(bundle, Dialog.DLG_IMG_MESSAGE_WARNING, ICONS_PATH
+		declareImage(imageRegistry, bundle, Dialog.DLG_IMG_MESSAGE_WARNING, ICONS_PATH
 				+ "message_warning.svg", Dialog.class, //$NON-NLS-1$
 				"images/message_warning.svg"); //$NON-NLS-1$
-		declareImage(bundle, Dialog.DLG_IMG_MESSAGE_ERROR, ICONS_PATH
+		declareImage(imageRegistry, bundle, Dialog.DLG_IMG_MESSAGE_ERROR, ICONS_PATH
 				+ "message_error.svg", Dialog.class, "images/message_error.svg");//$NON-NLS-1$ //$NON-NLS-2$
-		declareImage(bundle, Dialog.DLG_IMG_HELP,
+		declareImage(imageRegistry, bundle, Dialog.DLG_IMG_HELP,
 				ICONS_PATH + "help.svg", Dialog.class, "images/help.svg");//$NON-NLS-1$ //$NON-NLS-2$
-		declareImage(
-				bundle,
+		declareImage(imageRegistry, bundle,
 				TitleAreaDialog.DLG_IMG_TITLE_BANNER,
 				ICONS_PATH + "title_banner.svg", TitleAreaDialog.class, "images/title_banner.svg");//$NON-NLS-1$ //$NON-NLS-2$
-		declareImage(
-				bundle,
+		declareImage(imageRegistry, bundle,
 				PreferenceDialog.PREF_DLG_TITLE_IMG,
 				ICONS_PATH + "pref_dialog_title.svg", PreferenceDialog.class, "images/pref_dialog_title.svg");//$NON-NLS-1$ //$NON-NLS-2$
-		declareImage(bundle, PopupDialog.POPUP_IMG_MENU, ICONS_PATH
+		declareImage(imageRegistry, bundle, PopupDialog.POPUP_IMG_MENU, ICONS_PATH
 				+ "popup_menu.svg", PopupDialog.class, "images/popup_menu.svg");//$NON-NLS-1$ //$NON-NLS-2$
-		declareImage(
-				bundle,
+		declareImage(imageRegistry, bundle,
 				PopupDialog.POPUP_IMG_MENU_DISABLED,
 				ICONS_PATH + "popup_menu_disabled.svg", PopupDialog.class, "images/popup_menu_disabled.svg");//$NON-NLS-1$ //$NON-NLS-2$
 	}
@@ -476,7 +475,7 @@ public class JFaceResources {
 	 * @param fallbackPath
 	 *            the path relative to the fallback {@link Class}
 	 */
-	private static final void declareImage(Object bundle, String key, String path, Class<?> fallback,
+	private static final void declareImage(ImageRegistry imageRegistry, Object bundle, String key, String path, Class<?> fallback,
 			String fallbackPath) {
 
 		imageRegistry.put(key, ImageDescriptor.createFromURLSupplier(false, () -> {
@@ -570,8 +569,9 @@ public class JFaceResources {
 	}
 
 	/**
-	 * Sets JFace's font registry to the given value. This method may only be
-	 * called once; the call must occur before
+	 * Sets JFace's font registry of the calling UI thread's Display to the given
+	 * value. This method may only be called once per Display; the call must
+	 * occur before
 	 * <code>JFaceResources.getFontRegistry</code> is invoked (either directly
 	 * or indirectly).
 	 *
@@ -579,8 +579,8 @@ public class JFaceResources {
 	 *            a font registry
 	 */
 	public static void setFontRegistry(FontRegistry registry) {
-		Assert.isTrue(fontRegistry == null, "Font registry can only be set once."); //$NON-NLS-1$
-		fontRegistry = registry;
+		Assert.isTrue(fontRegistry.peek() == null, "Font registry can only be set once."); //$NON-NLS-1$
+		fontRegistry.set(registry);
 	}
 
 

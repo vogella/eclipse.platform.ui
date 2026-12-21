@@ -30,16 +30,14 @@ public final class MenuManagerEventHelper {
 
 	private IMenuListener2 hideHelper;
 
-	private static MenuManagerEventHelper INSTANCE;
+	private static final PerDisplay<MenuManagerEventHelper> INSTANCE = PerDisplay
+			.lazy(display -> new MenuManagerEventHelper());
 
 	/**
-	 * @return singleton instance
+	 * @return the instance of the calling UI thread's Display
 	 */
 	public static MenuManagerEventHelper getInstance() {
-		if( INSTANCE == null ) {
-			INSTANCE = new MenuManagerEventHelper();
-		}
-		return INSTANCE;
+		return INSTANCE.get();
 	}
 
 	/**

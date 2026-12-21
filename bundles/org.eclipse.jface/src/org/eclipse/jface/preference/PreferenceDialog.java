@@ -37,6 +37,7 @@ import org.eclipse.jface.dialogs.IPageChangedListener;
 import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.dialogs.PageChangedEvent;
 import org.eclipse.jface.dialogs.TrayDialog;
+import org.eclipse.jface.internal.PerDisplay;
 import org.eclipse.jface.layout.GridDataFactory;
 import org.eclipse.jface.resource.JFaceResources;
 import org.eclipse.jface.util.IPropertyChangeListener;
@@ -130,10 +131,10 @@ public class PreferenceDialog extends TrayDialog implements IPreferencePageConta
 	}
 
 	//The id of the last page that was selected
-	private static String lastPreferenceId = null;
+	private static final PerDisplay<String> lastPreferenceId = PerDisplay.setting(null);
 
 	//The last known tree width
-	private static int lastTreeWidth = 180;
+	private static final PerDisplay<Integer> lastTreeWidth = PerDisplay.setting(Integer.valueOf(180));
 
 	/**
 	 * Indentifier for the error image
@@ -742,7 +743,7 @@ public class PreferenceDialog extends TrayDialog implements IPreferencePageConta
 	 * @return the width.
 	 */
 	protected int getLastRightWidth() {
-		return lastTreeWidth;
+		return lastTreeWidth.get().intValue();
 	}
 
 	/**
@@ -765,7 +766,7 @@ public class PreferenceDialog extends TrayDialog implements IPreferencePageConta
 	 * @return String
 	 */
 	protected String getSelectedNodePreference() {
-		return lastPreferenceId;
+		return lastPreferenceId.get();
 	}
 
 	/**
@@ -1012,7 +1013,7 @@ public class PreferenceDialog extends TrayDialog implements IPreferencePageConta
 	 *            the width.
 	 */
 	private void setLastTreeWidth(int width) {
-		lastTreeWidth = width;
+		lastTreeWidth.set(Integer.valueOf(width));
 	}
 
 	/**
@@ -1125,7 +1126,7 @@ public class PreferenceDialog extends TrayDialog implements IPreferencePageConta
 	 *            The identifier for the page
 	 */
 	protected void setSelectedNodePreference(String pageId) {
-		lastPreferenceId = pageId;
+		lastPreferenceId.set(pageId);
 	}
 
 	/**
